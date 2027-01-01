@@ -1,80 +1,128 @@
 {
   "schema": "gufo-model-bench/1",
-  "category": "embedding",
+  "category": "llm",
   "model": {
-    "id": "template-model",
-    "docs": "template_model",
-    "label": "Template model"
+    "id": "agnes-3-1-pro-q4",
+    "docs": "agnes-3-1-pro",
+    "label": "Agnes 3.1 Pro Q4_K_M"
   },
   "files": {
-    "weights": "template_model safetensors snapshot directory"
+    "gguf": "first shard of zephel01/Agnes-3.1-Pro-GGUF Agnes-3.1-Pro-Q4_K_M"
   },
   "variants": {
     "default": {
-      "label": "BF16",
+      "label": "Q4_K_M",
       "requires": [
-        "weights"
+        "gguf"
       ]
     }
   },
+  "sampling": {
+    "temperature": 0,
+    "seed": 1
+  },
   "gufo": {
-    "service": "embedding",
+    "serve": [],
+    "llm": [
+      "--think",
+      "off"
+    ],
     "readiness": "/ready"
   },
+  "reference": {
+    "name": "llama.cpp",
+    "server": "llama-server",
+    "args": [
+      "-ngl",
+      "999",
+      "-fa",
+      "on",
+      "--cache-reuse",
+      "0",
+      "--jinja",
+      "--reasoning",
+      "off",
+      "--cache-ram",
+      "0"
+    ],
+    "endpoint_profile": "openai",
+    "readiness": "/health"
+  },
   "tables": {
-    "requests": {
-      "title": "Text requests",
-      "description": "Each input is a run of distinct `word<N>` words; token counts are the server's.",
-      "fixed": {},
-      "axes": [
-        "concurrency",
-        "inputs",
-        "input_words",
-        "input_tokens"
+    "single-ar": {
+      "title": "Single user, autoregressive",
+      "per_variant": false,
+      "prompt_tokens": 2048,
+      "output_tokens": 128,
+      "depths": [
+        0,
+        4096,
+        32768,
+        131072,
+        262144,
+        1000000
       ],
-      "metrics": [
-        "request_median_s",
-        "request_p95_s",
-        "input_tok_s"
+      "context": 133760,
+      "depth_tolerance": 0.005,
+      "prefix": {
+        "generator": "synthetic-paragraphs",
+        "seed": 1
+      },
+      "repetitions": 1,
+      "metric": "tok/s",
+      "better": "higher",
+      "long_context": 1000000
+    },
+    "multi-ar": {
+      "title": "Multiple users, autoregressive",
+      "per_variant": false,
+      "modes": [
+        "ar"
       ],
-      "points": [
-        {
-          "concurrency": 1,
-          "inputs": 1,
-          "input_words": 128
-        },
-        {
-          "concurrency": 1,
-          "inputs": 8,
-          "input_words": 128
-        },
-        {
-          "concurrency": 4,
-          "inputs": 1,
-          "input_words": 128
-        }
-      ]
+      "corpus_layout": "homogeneous",
+      "concurrency": [
+        1,
+        2,
+        4,
+        6,
+        8
+      ],
+      "context": 4096,
+      "output_tokens": 128,
+      "cache_prompt": true,
+      "warmup": 1,
+      "repetitions": 1,
+      "metric": "tok/s",
+      "better": "higher",
+      "prompt_tokens": 2048,
+      "workload": "prose",
+      "prefill_first": true
     },
     "loading": {
       "title": "Loading time",
-      "fixed": {},
-      "axes": [
-        "model_variant"
-      ],
-      "metrics": [
-        "load_ready_s"
-      ]
+      "per_variant": false,
+      "context": 4096,
+      "sessions": 1,
+      "repetitions": 1,
+      "metric": "seconds",
+      "better": "lower",
+      "rows": "variants"
     },
     "memory": {
       "title": "Memory occupation",
-      "fixed": {},
-      "axes": [
-        "workload"
+      "per_variant": false,
+      "context": 4096,
+      "workloads": [
+        {
+          "id": "pp2048 + tg128",
+          "depth": 0,
+          "prompt_tokens": 2048,
+          "output_tokens": 128
+        }
       ],
-      "metrics": [
-        "peak_device_memory_bytes"
-      ],
-      "workload": "text"
+      "metric": "GiB",
+      "better": "lower",
+      "mode": "ar"
     }
   }
 }

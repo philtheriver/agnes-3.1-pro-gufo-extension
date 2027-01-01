@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "models": {
+    "agnes-3-1-pro-q4": {
+      "weights": {
+        "source": {
+          "hf": "zephel01/Agnes-3.1-Pro-GGUF",
+          "revision": "fa88bfe0d78b16ef74ac63f8cfce8792f32626ed"
+        },
+        "include": [
+          "Agnes-3.1-Pro-Q4_K_M-*.gguf"
+        ],
+        "exclude": [],
+        "files": [
+          {
+            "path": "Agnes-3.1-Pro-Q4_K_M-00001-of-00003.gguf",
+            "size": 44737373632,
+            "sha256": "9acd513becfb903b6e96d36e8d074b71b07105dd7624e7b9d06710e727508776"
+          },
+          {
+            "path": "Agnes-3.1-Pro-Q4_K_M-00002-of-00003.gguf",
+            "size": 44546548960,
+            "sha256": "cc0502bfb0d120a9bce91ad8ae6f1cac52ab644a612ada74135ce38636a5fdc0"
+          },
+          {
+            "path": "Agnes-3.1-Pro-Q4_K_M-00003-of-00003.gguf",
+            "size": 24977450560,
+            "sha256": "49672fe93ff88452c804022726d3b1a4f698204ac0b2d7451f2510f9997147bb"
+          }
+        ]
+      },
+      "mmproj": {
+        "source": {
+          "hf": "zephel01/Agnes-3.1-Pro-GGUF",
+          "revision": "fa88bfe0d78b16ef74ac63f8cfce8792f32626ed"
+        },
+        "include": [
+          "mmproj-Agnes-3.1-Pro-BF16.gguf"
+        ],
+        "exclude": [],
+        "files": [
+          {
+            "path": "mmproj-Agnes-3.1-Pro-BF16.gguf",
+            "size": 907542944,
+            "sha256": "15773849a6884f5a00818e28041dadf2307cfd1ad3a71fd301ba9faa13ca195e"
+          }
+        ]
+      }
+    }
+  }
+}

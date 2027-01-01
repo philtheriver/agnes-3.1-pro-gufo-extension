@@ -1,159 +1,122 @@
 # Agnes 3.1 Pro Gufo Extension
 
-Work in progress. This repository will contain the out-of-tree Agnes 3.1 Pro extension for gufo. It starts from gufo's extension template; model implementation and validation are pending.
+Out-of-tree source extension for Agnes 3.1 Pro on gufo.
 
-This repository template provides the blueprint for authoring an out-of-tree model extension for Gufo.
-Start with the [extension author guide](../../docs/writing-extensions.md), including the
-LFM3 example and ongoing maintenance workflow.
+**Status:** provider/probe/manifest skeleton. The extension claims an Agnes
+3.1 Pro `qwen4exp` GGUF and registers its metadata and GPU-free probe. It does
+not serve inference yet: the shared core changes and public runner API listed
+in [docs/QUALITY.md](docs/QUALITY.md) are still pending.
 
-## Overview
+Maintainer: `philtheriver` (repository owner).
 
-Gufo uses build-time source extensions. An out-of-tree extension provides:
-1. **Metadata Manifest (`extension.json`)**: Declares model identity, version, capabilities, supported platforms, dependency constraints, artifact keys, options, and entry symbols.
-2. **Build Manifest (`extension.cmake`)**: Configures CMake targets via `gufo_extension_target(...)` and links against the public extension runtime (`gufo_ext_runtime`).
-3. **Source Implementation (`src/...`)**: Implements extension registration and capability providers using only public headers under `<gufo/ext/...>`.
+## Scope and core-vs-extension split
 
-## Directory Structure
+Agnes 3.1 Pro is a 56-layer, 2560-wide, 512-expert `qwen4exp` model. The
+reference gufo patch splits into two parts:
+
+- **Gufo core / shared qwen4exp family (separate core PR):** add the
+  56-layer `kAgnes3_1ProGeometry`, raise Gated DeltaNet rollback/chain capacity
+  to 42 linear layers, accept `IQ4_NL` routed experts and upload them as Q8_0,
+  and keep the Flash-Next probe from claiming a 56-layer trunk.
+- **This extension (model-specific):** extension identity, provider ID,
+  artifact keys, weight manifest and lock, GPU-free probe, sampling defaults
+  placeholder, tests, documentation and future Agnes traits/kernels/runner.
+
+This repository does not modify gufo core. Out-of-tree extensions may include
+only `<gufo/ext/...>` public headers and link only the public extension targets
+(`gufo_ext_runtime`, `gufo_ext_core`, `gufo_ext_cache`, `gufo_ext_hip` and the
+experimental `gufo::qwen_family`). The qwen4exp model and engine libraries are
+private today, so the runner factory stays fail-closed until a public
+qwen4exp extension surface exists.
+
+## Layout
 
 ```text
-extension_template/
-├── README.md             # This document
-├── LICENSE               # Preserve the source license
-├── flake.nix             # Pinned Gufo package with this external source
-├── flake.lock            # Pinned transitive inputs
-├── extension.json        # Extension metadata manifest
-├── extension.cmake       # Gufo build manifest
-├── .github/workflows/
-│   └── check.yml         # Checks docs/benchmarks.json the way the registry does
+agnes-extension-repo/
+├── extension.json          # Metadata manifest: provider, model, targets, key
+├── models.lock.json        # Pinned HF files: path, size, SHA-256
+├── extension.cmake         # Host library, HIP provider target, probe test
+├── src/
+│   ├── extension.cpp       # Extension registration entrypoint
+│   ├── probe.cpp/.hpp      # GPU-free qwen4exp architecture/format probe
+│   └── provider.cpp        # Provider metadata and probe registration
+├── tests/
+│   └── probe_test.cpp      # Synthetic GGUF probe tests (+ optional real file)
 ├── docs/
-│   ├── BENCHMARKS.md     # Benchmark tables, rendered from benchmarks.json
-│   ├── QUALITY.md        # Correctness evidence and known gaps
-│   └── artifacts/
-│       └── bench.json    # What model-bench measures
-└── src/
-    └── template_model.cpp # Extension registration entrypoint
+│   ├── QUALITY.md          # Verified scope, blockers and evidence
+│   ├── BENCHMARKS.md       # Benchmark table markers (not yet measured)
+│   └── artifacts/bench.json
+├── .github/workflows/check.yml
+├── flake.nix / flake.lock  # Pinned gufo package with this extension
+├── LICENSE
+└── README.md
 ```
 
-The template registers metadata only. Implement an actual capability runner and
-independent model tests before claiming inference support or conformance.
-Community and niche models stay out-of-tree until promotion; see
-[distribution/support policy](../../docs/internal/extension-distribution.md) and
-[capability conformance](../../docs/internal/extension-conformance.md).
+## What the probe checks
 
-## Include Boundary Policy
+`ProbeAgnesGguf` reads only GGUF metadata and tensor headers, with no GPU:
 
-Out-of-tree extensions are strictly checked at CMake configure time:
-- Extensions may only include their own directories and Gufo's public headers under `<gufo/ext/...>`.
-- Repository-root and private `src/` include directories are rejected. The runtime publishes only the forwarded headers listed in `include/gufo/ext/SURFACE` through a separate build include tree.
-- Validation covers target, source, dependency and inherited language/configuration settings. `BUILD_INTERFACE`, `LINK_ONLY` and simple configuration/language/platform conditions are inspected recursively; other generator expressions are rejected when they cannot be validated.
-- Build manifests are trusted CMake code. These checks enforce the source API contract; they are not a security sandbox for untrusted manifests.
-- External extensions cannot link private internal libraries (`gufo_core`, `gufo_serving`, etc.); they link against `gufo_ext_runtime`.
+- `general.architecture` must be `qwen4exp`;
+- `qwen4exp.embedding_length` must be 2560;
+- the trunk (`qwen4exp.block_count` minus `qwen4exp.nextn_predict_layers`) must
+  be 56 layers;
+- canonical trunk routed-expert tensors
+  (`blk.<layer>.ffn_{gate,up,down}_exps.weight`) must use Q4_K, Q5_K, Q6_K,
+  Q5_1, Q8_0 or IQ4_NL.
 
-## Building with Gufo
+Appended MTP layers, noncanonical layer spellings, unrelated tensors and other
+expert formats do not decide the owner. The real zephel01 Q4_K_M artifact has
+Q4_K gate/up experts and IQ4_NL down experts on all 56 trunk layers.
 
-### Using CMake
+## Weights
 
-Pass the path to one or more external extension directories via `GUFO_EXTENSION_DIRS`:
+The manifest pins `zephel01/Agnes-3.1-Pro-GGUF` at
+`fa88bfe0d78b16ef74ac63f8cfce8792f32626ed`:
+
+| Role | Files | Install |
+| --- | --- | --- |
+| `weights` | `Agnes-3.1-Pro-Q4_K_M-00001..00003-of-00003.gguf` | required |
+| `mmproj` | `mmproj-Agnes-3.1-Pro-BF16.gguf` | optional |
+
+The weights use the `qwen-community-1.0` license. `models.lock.json` records
+their sizes and SHA-256 digests for `gufo model install`.
+
+## Build and test
+
+Once a gufo revision with the core PR and public qwen4exp surface is pinned:
 
 ```sh
-cmake -B build -DGUFO_EXTENSION_DIRS=/path/to/extension_template
-cmake --build build --target gufo
+cmake --preset gpu-test -DGUFO_EXTENSION_DIRS=/absolute/path/to/agnes-extension-repo
+cmake --build --preset gpu-test --target gufo agnes_3_1_pro_probe_test --parallel 4
+ctest --preset gpu-full -R '^agnes_3_1_pro\.' --output-on-failure
+build/gpu-test/gufo diagnose --section extensions --json
 ```
 
-### Vendored projects
-
-Add a third-party CMake project your extension carries, such as ggml, with
-`gufo_extension_vendor` instead of `add_subdirectory`, then link its targets by
-their own names:
-
-```cmake
-set(GGML_HIP ON)  # the project's options, as plain variables, before the call
-gufo_extension_vendor(NAME ggml SOURCE_DIR third_party/ggml)
-gufo_extension_target(NAME my_model SOURCES src/engine.cpp LINK_LIBRARIES gufo_ext_runtime ggml)
-```
-
-CMake target names are global and extensions built into one Gufo share one
-symbol namespace, so two extensions that vendor `ggml` share one copy. That
-works only when the copies are identical: the same files, and the same
-variables set before the call. Otherwise configure fails and names what
-differs; install one of the extensions on its own as a module instead.
-
-### Using Nix
-
-Copy this template into an independent repository and run `nix build`. Its
-`flake.nix` and `flake.lock` pin Gufo and the toolchain inputs; update that pin
-intentionally after conformance checks. In another package expression:
-
-```nix
-gufo.override {
-  extensions = [
-    /path/to/extension_template
-    # or a remote flake / fetchFromGitHub derivation:
-    # (pkgs.fetchFromGitHub { owner = "..."; repo = "..."; rev = "..."; hash = "..."; })
-  ];
-}
-```
-
-The serving helper reads the overridden package's manifests automatically; see
-[Nix serving from extension metadata](../../docs/internal/nix-serving.md)
-for provider validation, draft paths, voices and lock selection.
-
-## Publish to the registry
-
-`gufo extension install` lists the releases of the
-[extension registry](https://github.com/gufo-org/gufo-extension). Its CI
-rejects a release unless:
-
-- `extension.json` at the release commit has the `version`, `api_version` and
-  `platforms` the entry lists, and the tree matches the entry's `digest`;
-- the entry's `base_model`, `quantization`, `drafting` and `image_input`
-  describe what the release serves, and `drafting` lists every `speculative`
-  method a provider declares;
-- the release lists a `benchmarks.json` that gufo's validator accepts, measured
-  by Gufo serving this extension on a `gfx1151` host.
-
-Measure from a gufo checkout. `docs/artifacts/bench.json` describes the
-tables; change its points, model id and labels to match your model. A decision
-model starts from gufo's
-[`tools/gufo/model_bench/decision/bench.json`](../../tools/gufo/model_bench/decision/bench.json)
-instead:
+The probe test can also be run against a real GGUF:
 
 ```sh
-python3 tools/bench/model-bench.py --model template-model \
-  --bench-dir /path/to/extension/docs --weights /path/to/weights \
-  --gufo result/bin/gufo \
-  --extension template_model=0.1.0@<40-character commit> run --target gufo \
-  --drop-caches "python3 tools/bench/bench-model.py evict /path/to/weights/*"
-python3 tools/bench/model-bench.py --model template-model \
-  --bench-dir /path/to/extension/docs render
+AGNES_3_1_PRO_MODEL=/path/to/Agnes-3.1-Pro-Q4_K_M-00001-of-00003.gguf \
+  ./build/gpu-test/agnes_3_1_pro_probe_test
 ```
 
-The first run creates `docs/benchmarks.json`; fill in its `model` fields (name,
-class, summary, format) and leave out `model.sources`. The measured commit may
-differ from the release only in Markdown files, the benchmarks files, the
-`artifacts/bench.json` and `samples/` beside them, and the `version` of
-`extension.json`, so you can commit the results after measuring. Before
-tagging, run the check `check.yml` runs on every push:
+Offline checks that currently pass are listed in
+[docs/QUALITY.md](docs/QUALITY.md#offline-checks). The flake pin must be updated
+to the gufo revision that carries the core changes before a Nix build of the
+serving extension is meaningful.
 
-```sh
-python3 /path/to/gufo-extension/tools/registry.py benchmarks \
-  docs/benchmarks.json template_model 0.1.0
-```
+## Known blockers
 
-Then follow the registry README to compute the digest, add the entry and open
-the pull request.
+- Gufo core support for the 56-layer geometry, 42 GDN linear layers and
+  `IQ4_NL` routed experts is not in this repository.
+- No public out-of-tree qwen4exp runner/ModelTraits/operator-table API exists.
+- No HIP/GPU load or inference has been validated.
+- The custom chat template, sampling defaults, drafter, vision, TP=2 and
+  benchmarks remain pending.
 
-## Windows Packaging (ZIP Recipe)
+See [docs/QUALITY.md](docs/QUALITY.md) for details and the reference patch
+paths.
 
-Third-party Windows extension distributions package:
-1. `extension.json` and `extension.cmake` at the root of the archive.
-2. Source files and headers under `src/` and `include/`.
-3. `THIRD_PARTY_NOTICES.md` or `LICENSE`.
-4. Precompiled dependencies (if using vcpkg or prebuilt binaries).
+## Release history
 
-This is a source ZIP. For an executable ZIP, follow the dependency, installation,
-runtime closure and fresh-extraction checks in the distribution guide above.
-To package the source ZIP from PowerShell:
-```powershell
-Compress-Archive -Path extension.json, extension.cmake, src, docs, README.md, LICENSE, flake.nix, flake.lock -DestinationPath template_extension-windows.zip
-```
+- `0.1.0` — Initial out-of-tree skeleton: manifest, locked weights, GPU-free
+  probe, fail-closed provider registration and synthetic probe tests.

@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "name": "template_model",
+  "name": "agnes_3_1_pro",
   "version": "0.1.0",
   "api_version": ">= 0.3.0",
-  "entry": "template_model_register",
-  "registration_target": "gufo_template_model",
+  "entry": "agnes_3_1_pro_register",
+  "registration_target": "gufo_agnes_3_1_pro",
   "depends": [],
   "platforms": [
     "linux",
@@ -12,25 +12,97 @@
   ],
   "providers": [
     {
-      "id": "template-model",
-      "capability": "embeddings",
+      "id": "agnes-3-1-pro-q4",
+      "capability": "text_generation",
       "keys": [
-        "safetensors:template_model"
+        "gguf:qwen4exp"
       ],
       "model_ids": [
-        "template-model"
+        "agnes-3-1-pro-q4"
       ],
-      "target": "gufo_template_model",
-      "entry": "template_model_provider_register"
+      "target": "gufo_agnes_3_1_pro_hip",
+      "entry": "agnes_3_1_pro_provider_register"
+    }
+  ],
+  "models": [
+    {
+      "id": "agnes-3-1-pro-q4",
+      "provider": "agnes-3-1-pro-q4",
+      "license": "qwen-community-1.0",
+      "description": "Agnes 3.1 Pro, Q4_K_M GGUF",
+      "components": [
+        {
+          "role": "weights",
+          "option": "--model",
+          "install": "required",
+          "source": {
+            "hf": "zephel01/Agnes-3.1-Pro-GGUF",
+            "revision": "fa88bfe0d78b16ef74ac63f8cfce8792f32626ed"
+          },
+          "include": [
+            "Agnes-3.1-Pro-Q4_K_M-*.gguf"
+          ],
+          "entry": "Agnes-3.1-Pro-Q4_K_M-00001-of-00003.gguf"
+        },
+        {
+          "role": "mmproj",
+          "option": "--mmproj",
+          "install": "optional",
+          "source": {
+            "hf": "zephel01/Agnes-3.1-Pro-GGUF",
+            "revision": "fa88bfe0d78b16ef74ac63f8cfce8792f32626ed"
+          },
+          "include": [
+            "mmproj-Agnes-3.1-Pro-BF16.gguf"
+          ]
+        }
+      ]
     }
   ],
   "options": [],
   "targets": {
-    "gufo_template_model": {
+    "gufo_agnes_3_1_pro": {
       "requires": []
+    },
+    "gufo_agnes_3_1_pro_hip": {
+      "requires": [
+        "hip"
+      ]
+    },
+    "agnes_3_1_pro_probe_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
     }
   },
+  "production_paths": {
+    "include": [
+      "**/*.cpp",
+      "**/*.h",
+      "**/*.hpp",
+      "**/*.hip",
+      "extension.*",
+      "models.lock.json"
+    ],
+    "exclude": [
+      "tests/",
+      "functional/",
+      "tools/",
+      "fixtures/"
+    ]
+  },
+  "vendored_paths": [],
   "licenses": [
     "LICENSE"
+  ],
+  "tests": [
+    {
+      "target": "agnes_3_1_pro_probe_test",
+      "ctest": "agnes_3_1_pro\\.probe"
+    }
+  ],
+  "test_labels": [
+    "agnes-3-1-pro"
   ]
 }
